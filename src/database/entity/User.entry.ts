@@ -1,5 +1,5 @@
 import { BaseEntity, Column, CreateDateColumn, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
-import type { Role } from "../../plugins/auth/roles";
+import { Role } from "../../plugins/auth/roles";
 
 @Entity('users')
 export default class User extends BaseEntity {
@@ -18,10 +18,7 @@ export default class User extends BaseEntity {
   @Column({ type: 'text', select: false })
     password!: string
 
-  // Papel RBAC (fonte: `plugins/auth/roles.ts`). Default mínimo 'user' —
-  // promoção a 'admin' só via seed dev (`bun run seed:admin`) ou SQL manual.
-  // Nunca aceitar `role` vindo do body de register/login.
-  @Column({ type: 'varchar', default: 'user' })
+  @Column({ type: 'simple-enum', enum: Role, default: Role.User })
     role!: Role
 
   @UpdateDateColumn()

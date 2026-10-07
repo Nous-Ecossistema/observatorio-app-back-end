@@ -11,14 +11,14 @@ if ((process.env.NODE_ENV ?? '').toLowerCase() === 'production') {
 }
 
 import datasource from '../database/datasource'
-import { ensureAdminUser, readAdminSeed } from '../plugins/auth/admin'
+import { ensureAdmin, readSeed } from '../plugins/auth/admin'
 import { validateEnv } from '../helpers/env'
 
 validateEnv()
 await datasource.initialize()
 
-const seed = readAdminSeed()
-const admin = await ensureAdminUser(seed)
+const seed = readSeed()
+const admin = await ensureAdmin(seed)
 console.log(`Admin garantido: id=${admin.id} email=${admin.email} role=${admin.role}`)
 
 await datasource.destroy()

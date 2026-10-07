@@ -1,49 +1,37 @@
-// authPlugin — autenticação Bearer + autorização RBAC como plugin AsterFlow.
-//
-// Uso em `src/index.ts`:
-//   import authPlugin, { auth } from './plugins/auth'
-//   new AsterFlow(...).use(authPlugin).use(fsRoutingPlugin, { routes }) ...
-//
-// O que o plugin entrega:
-// - Guards: `auth.requireAuth`, `auth.role('admin')`, `auth.permission('x')`
-//   (factories de `Middleware` p/ `use: [...]`).
-// - Chain methods `.role('')` / `.permission('')` em todo `new Method` /
-//   `Method.create` (instalados abaixo como efeito colateral da importação —
-//   mesma técnica do `installExtension()` do @asterflow/multipart — e tipados
-//   em `auth-plugin.d.ts`).
-// - `app.auth` tipado via `.extends()` (mesmas factories + `hasPermission`).
+// Plugin auth: guards (`auth.requireAuth/role/permission`), chain methods
+// `.role()/.permission()` e `app.auth` tipado via `.extends()`.
 
 import { Plugin } from '@asterflow/plugin'
 import {
-  installAuthExtensions,
-  makePermissionGuard,
-  makeRoleGuard,
+  installGuards,
+  permissionGuard,
+  roleGuard,
   requireAuth,
 } from './guards'
-import { hasPermission } from './roles'
+import { hasPermission, Permission, Role } from './roles'
 
-installAuthExtensions()
+installGuards()
 
 /** API pública do plugin (também exposta como `app.auth` via `.extends()`). */
 export const auth = {
   requireAuth,
-  role: makeRoleGuard,
-  permission: makePermissionGuard,
+  role: roleGuard,
+  permission: permissionGuard,
   hasPermission,
 } as const
 
 export const authPlugin = Plugin.create({ name: 'auth' })
-  .decorate('roles', ['user', 'admin'] as const)
-  .decorate('permissions', ['users:read', 'users:list'] as const)
+  .decorate('roles', Object.values(Role))
+  .decorate('permissions', Object.values(Permission))
   .extends(() => ({ auth }))
 
 export default authPlugin
 
-export { hasPermission, isRole, ROLE_PERMISSIONS, ROLES } from './roles'
-export type { Permission, Role, RolesWithPermission } from './roles'
+export { hasPermission, isRole, ROLE_PERMISSIONS, Role, Permission } from './roles'
+export type { RolesWithPermission } from './roles'
 export {
-  makePermissionGuard,
-  makeRoleGuard,
+  permissionGuard,
+  roleGuard,
   requireAuth,
 } from './guards'
 export type {

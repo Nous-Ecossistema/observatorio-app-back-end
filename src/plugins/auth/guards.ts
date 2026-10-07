@@ -1,27 +1,10 @@
-// Guards do authPlugin — autenticação Bearer + autorização RBAC.
-//
-// `requireAuth` é o antigo `src/middleware/auth.ts` absorvido: valida o access
-// JWT, carrega o `User` e injeta `{ user, session }` via `next()`. `role()` e
-// `permission()` constroem guards que fazem o mesmo + checam o papel.
-//
-// Mensagens únicas por status (401 p/ auth, 403 p/ autorização): sem oráculo.
-//
-// NOTA DE TIPAGEM — por que `Name = string` e não `'auth'`:
-// `Middleware` é INVARIANTE no parâmetro `Name`: ele aparece no retorno de
-// `next()` e no retorno de `onRun()` ao mesmo tempo, em posições co- e
-// contravariantes. O campo `use` das rotas exige
-// `Middleware<..., string, Record<string, unknown>>`, então um middleware
-// declarado com o literal (`Middleware<..., 'auth', ...>`) JAMAIS é atribuível
-// — o tsc aponta `next(...).name: Type 'string' is not assignable to '"auth"'`.
-// (Bug/limite do @asterflow/router 2.2.0; provado com probe isolado.) Por isso
-// os guards usam `Name = string` no tipo; o valor runtime continua `'auth'`.
-// `Parameters` (`AuthContext`) flui sem casts: a comparação estrutural dele é
-// coindutiva e passa, e `MiddlewareOutput` entrega o contexto ao handler.
+// Guards Bearer + RBAC: validam o access JWT e injetam `{ user, session }`.
+// `Name = string` (não `'auth'`): o `Middleware` do framework é invariante no nome.
 
 import type { Responders, AsterResponse } from "@asterflow/response";
 import { MethodClass, Middleware, type AnySchema, type MiddlewareOptions } from "@asterflow/router";
 import User from "../../database/entity/User.entry";
-import { extractBearerToken, jwtVerify, type SessionPayload } from "../../helpers/auth";
+import { Auth, type SessionPayload } from "../../helpers/auth";
 import { hasPermission, type Permission, type Role, type RolesWithPermission } from "./roles";
 
 export interface AuthContext extends Record<string, unknown> {
@@ -55,15 +38,8 @@ interface GuardRequirement {
 
 type GuardResult = MiddlewareOptions<Responders, AnySchema, string, AuthContext> | AsterResponse<Responders>
 
-/**
- * Núcleo compartilhado dos guards, com tipos estruturais mínimos e honestos:
- * - `request`: só `getHeaders()` é lido (qualquer `AsterRequest` satisfaz);
- * - `response`: só `unauthorized`/`forbidden` são chamados;
- * - `next`: a assinatura genérica do framework é atribuível à instância com
- *   `AuthContext` (genérico → específico é direção válida).
- * Nenhum cast: o retorno é exatamente a união que `onRun` declara.
- */
-async function runGuard(
+/** Núcleo dos guards: autentica e autoriza sem casts. */
+async function verifyRequest(
   args: {
     request: { getHeaders(): Record<string, string> }
     response: Pick<AsterResponse<Responders>, 'unauthorized' | 'forbidden'>
@@ -73,13 +49,13 @@ async function runGuard(
 ): Promise<GuardResult> {
   const { request, response, next } = args
 
-  const token = extractBearerToken(request.getHeaders()['authorization'])
+  const token = Auth.parseBearer(request.getHeaders()['authorization'])
   if (!token) {
     return response.unauthorized({ message: INVALID })
   }
 
   try {
-    const payload = await jwtVerify(token)
+    const payload = await Auth.verifyAccess(token)
 
     const userId = Number(payload.sub)
     if (!Number.isFinite(userId)) {
@@ -108,61 +84,45 @@ async function runGuard(
 export const requireAuth = new Middleware<Responders, AnySchema, string, AuthContext>({
   name: 'auth',
   async onRun(args) {
-    return runGuard(args)
+    return verifyRequest(args)
   },
 })
 
 /** Factory p/ `use: [...]`: exige o papel exato. */
-export function makeRoleGuard<R extends Role>(role: R): RoleGuardMiddleware<R> {
+export function roleGuard<R extends Role>(role: R): RoleGuardMiddleware<R> {
   return new Middleware<Responders, AnySchema, string, RoleGuardContext<R>>({
     name: 'auth',
     async onRun(args) {
-      return runGuard(args, { role })
+      return verifyRequest(args, { role })
     },
   })
 }
 
 /** Factory p/ `use: [...]`: exige que o papel detenha a permissão. */
-export function makePermissionGuard<P extends Permission>(permission: P): PermissionGuardMiddleware<P> {
+export function permissionGuard<P extends Permission>(permission: P): PermissionGuardMiddleware<P> {
   return new Middleware<Responders, AnySchema, string, PermissionGuardContext<P>>({
     name: 'auth',
     async onRun(args) {
-      return runGuard(args, { permission })
+      return verifyRequest(args, { permission })
     },
   })
 }
 
-// --- Chain methods `.role()` / `.permission()` (estilo `.multipart()`) ---
-//
-// Runtime: empilha o guard no `use` da rota e registra a exigência em
-// `extensions` (legível via `getRouteExtensions`). Mesma técnica do
-// `multipartExtension.ts` do @asterflow/multipart. A tipagem estrita vive em
-// `auth-plugin.d.ts`.
-//
-// Sem casts aqui: a impl usa `this: MethodClass<any>` — o `any` do próprio
-// framework absorve a variância na atribuição ao prototype (cujo tipo estrito
-// vem do `.d.ts`), e `extend`/`use` operam nos tipos reais. O patch é
-// idempotente e roda como efeito colateral da importação deste módulo — rotas
-// que usam `.role()` importam daqui, então a ordem de avaliação dos módulos ES
-// garante o patch antes de qualquer chamada.
+// `.role()`/`.permission()` no prototype (via `Object.assign`, sem casts);
+// tipagem estrita em `auth-plugin.d.ts`.
 
-export function installAuthExtensions(): void {
+export function installGuards(): void {
   const proto = MethodClass.prototype
   if (typeof proto.role === 'function' && typeof proto.permission === 'function') return
-  // `Object.assign` em vez de `proto.role = ...`: a atribuição direta exigiria
-  // provar o retorno genérico `Method<MergeProps<Props, ...>>` do `.d.ts` na
-  // impl — impossível honestamente (a impl só conhece o runtime `this`), e o
-  // tsc rejeita. O `Object.assign` instala as MESMAS funções sem exigir essa
-  // prova; o contrato estrito continua valendo via `auth-plugin.d.ts`, que
-  // descreve com fidelidade o efeito runtime (empilha o guard no `use` e
-  // retorna `this`).
+  // `Object.assign` evita provar o retorno genérico do `.d.ts` na impl;
+// o contrato estrito continua valendo via `auth-plugin.d.ts`.
   Object.assign(proto, {
     role(this: MethodClass<any>, role: Role) {
-      this.use = [...(this.use ?? []), makeRoleGuard(role)]
+      this.use = [...(this.use ?? []), roleGuard(role)]
       return this.extend({ auth: { role } }, { auth: { role } })
     },
     permission(this: MethodClass<any>, permission: Permission) {
-      this.use = [...(this.use ?? []), makePermissionGuard(permission)]
+      this.use = [...(this.use ?? []), permissionGuard(permission)]
       return this.extend({ auth: { permission } }, { auth: { permission } })
     },
   })

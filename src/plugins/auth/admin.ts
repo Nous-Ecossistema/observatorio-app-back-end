@@ -1,15 +1,9 @@
-// Helpers de administração — SOMENTE DESENVOLVIMENTO.
-//
-// `register` público sempre cria `role: 'user'` (o body nunca define papel),
-// então o primeiro admin precisa nascer por aqui (`bun run seed:admin`) ou via
-// SQL manual (`UPDATE users SET role = 'admin' WHERE email = '...'`).
-//
-// Trava fail-closed: qualquer função deste módulo lança se
-// `NODE_ENV=production`. Credenciais default vêm de env (`DEV_ADMIN_*`), nunca
-// hardcoded — os valores abaixo são placeholders óbvios de dev local.
+// Admin dev-only (`bun run seed:admin`): register público nunca define papel.
+// Aborta em produção; credenciais via env (`DEV_ADMIN_*`).
 
 import User from "../../database/entity/User.entry";
-import { hashPassword } from "../../helpers/auth";
+import { Auth } from "../../helpers/auth";
+import { Role } from "./roles";
 
 function assertDev(): void {
   if ((process.env.NODE_ENV ?? '').toLowerCase() === 'production') {
@@ -24,7 +18,7 @@ export interface AdminSeed {
   password: string
 }
 
-export function readAdminSeed(): AdminSeed {
+export function readSeed(): AdminSeed {
   return {
     name: process.env.DEV_ADMIN_NAME ?? 'Admin Local',
     username: process.env.DEV_ADMIN_USERNAME ?? 'admin',
@@ -34,26 +28,23 @@ export function readAdminSeed(): AdminSeed {
 }
 
 /** Promove o usuário existente a `admin`. Retorna `false` se não existir. */
-export async function promoteToAdmin(email: string): Promise<boolean> {
+export async function promote(email: string): Promise<boolean> {
   assertDev()
   const user = await User.findOneBy({ email: email.trim().toLowerCase() })
   if (!user) return false
-  user.role = 'admin'
+  user.role = Role.Admin
   await user.save()
   return true
 }
 
-/**
- * Garante um admin: promove se o email já existir, senão cria a conta com
- * `role: 'admin'`. Idempotente — rodar 2x só atualiza a senha/papel.
- */
-export async function ensureAdminUser(seed: AdminSeed = readAdminSeed()): Promise<User> {
+/** Garante o admin (promove ou cria). Idempotente. */
+export async function ensureAdmin(seed: AdminSeed = readSeed()): Promise<User> {
   assertDev()
   const email = seed.email.trim().toLowerCase()
   const existing = await User.findOneBy({ email })
   if (existing) {
-    existing.role = 'admin'
-    existing.password = await hashPassword(seed.password)
+    existing.role = Role.Admin
+    existing.password = await Auth.hashPassword(seed.password)
     await existing.save()
     return existing
   }
@@ -61,8 +52,8 @@ export async function ensureAdminUser(seed: AdminSeed = readAdminSeed()): Promis
     name: seed.name.trim(),
     username: seed.username.trim(),
     email,
-    password: await hashPassword(seed.password),
-    role: 'admin',
+    password: await Auth.hashPassword(seed.password),
+    role: Role.Admin,
     language: 'pt-BR',
   })
   await user.save()

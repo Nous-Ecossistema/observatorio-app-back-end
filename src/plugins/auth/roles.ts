@@ -1,22 +1,20 @@
-// RBAC — fonte única de verdade de papéis e permissões do authPlugin.
-//
-// - `ROLES`: papéis possíveis de `User.role` (coluna `varchar`, default 'user').
-// - `ROLE_PERMISSIONS`: o que cada papel pode fazer. `satisfies Record<Role, ...>`
-//   torna a exaustividade verificada pelo compilador: adicionar um papel em
-//   `ROLES` sem mapeá-lo aqui quebra o `tsc`.
-// - `Permission` é DERIVADO do mapa (união de todas as permissões concedidas),
-//   então nunca existe permissão "solta" sem papel que a conceda.
+// Enums de string (valor = texto no banco, legível e estável).
+// `ROLE_PERMISSIONS` é exaustivo: novo `Role` sem mapeamento quebra o `tsc`.
 
-export const ROLES = ['user', 'admin'] as const
+export enum Role {
+  User = 'user',
+  Admin = 'admin',
+}
 
-export type Role = (typeof ROLES)[number]
+export enum Permission {
+  UsersRead = 'users:read',
+  UsersList = 'users:list',
+}
 
-export const ROLE_PERMISSIONS = {
-  user: ['users:read'],
-  admin: ['users:read', 'users:list'],
-} as const satisfies Record<Role, readonly string[]>
-
-export type Permission = (typeof ROLE_PERMISSIONS)[Role][number]
+export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
+  [Role.User]: [Permission.UsersRead],
+  [Role.Admin]: [Permission.UsersRead, Permission.UsersList],
+}
 
 /** Papéis que detêm `P` — usado para afunilar `middleware.user.role` no `.d.ts`. */
 export type RolesWithPermission<P extends Permission> = {
@@ -25,10 +23,10 @@ export type RolesWithPermission<P extends Permission> = {
 
 /** `true` se `role` concede `permission`. Leitura pura do mapa acima. */
 export function hasPermission(role: Role, permission: Permission): boolean {
-  return (ROLE_PERMISSIONS[role] as readonly string[]).includes(permission)
+  return (ROLE_PERMISSIONS[role] as readonly Permission[]).includes(permission)
 }
 
-/** Guarda de tipo p/ valores vindos do banco/env: só aceita literais de `ROLES`. */
+/** Guarda de tipo p/ valores vindos do banco/env: só aceita membros de `Role`. */
 export function isRole(value: unknown): value is Role {
-  return typeof value === 'string' && (ROLES as readonly string[]).includes(value)
+  return typeof value === 'string' && (Object.values(Role) as string[]).includes(value)
 }
