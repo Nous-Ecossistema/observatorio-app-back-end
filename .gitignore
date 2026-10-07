@@ -1,4 +1,5 @@
 node_modules
 dist
 .env
+db.sqlite
 src/routes.gen.ts

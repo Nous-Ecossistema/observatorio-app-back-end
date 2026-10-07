@@ -6,6 +6,7 @@
   "scripts": {
     "predev": "asterflow generate",
     "dev": "bun run src/index.ts",
+    "seed:admin": "bun run src/scripts/seed-admin.ts",
     "prebuild": "asterflow generate",
     "build": "tsdown",
     "start": "bun dist/index.mjs"
@@ -14,8 +15,14 @@
     "@asterflow/adapter": "^2.2.0",
     "@asterflow/fs": "^2.2.0",
     "@asterflow/multipart": "^2.2.0",
+    "@asterflow/plugin": "^2.2.0",
     "@asterflow/router": "^2.2.0",
+    "argon2": "^0.45.1",
     "asterflow": "^2.2.0",
+    "dotenv": "^17.4.2",
+    "jose": "^6.2.12",
+    "sql.js": "^1.14.2",
+    "typeorm": "^1.1.1",
     "zod": "^3.25.67"
   },
   "devDependencies": {

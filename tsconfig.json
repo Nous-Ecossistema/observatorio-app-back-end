@@ -12,6 +12,11 @@
     "strict": true,
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true,
-    "noUncheckedIndexedAccess": true
+    "noUncheckedIndexedAccess": true,
+
+    // Typeorm:
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+
   }
 }

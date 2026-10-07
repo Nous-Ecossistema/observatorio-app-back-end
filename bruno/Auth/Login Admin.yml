@@ -1,0 +1,39 @@
+info:
+  name: Login Admin
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{baseUrl}}/auth/login"
+  body:
+    type: json
+    data: |-
+      {
+        "email": "admin@local.test",
+        "password": "admin12345"
+      }
+  auth: inherit
+
+docs:
+  content: |-
+    Gera `{{authToken}}` de ADMIN (p/ `GET /users`).
+    Pré-requisito: `bun run seed:admin` com o servidor PARADO
+    (sql.js é in-memory por processo — seed com servidor rodando não aparece).
+    Credenciais via `DEV_ADMIN_*` no `.env` (defaults ao lado).
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const data = res.getBody();
+        if (data && data.token) {
+          bru.setEnvVar("authToken", data.token);
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
