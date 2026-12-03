@@ -1,0 +1,48 @@
+info:
+  name: Update Location
+  type: http
+  seq: 4
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/v1/records/{{recordId}}/location"
+  body:
+    type: json
+    data: |-
+      {
+        "location": "Trilha norte",
+        "latitude": -15.801,
+        "longitude": -47.892,
+        "accuracy": 4.5,
+        "expected_revision": {{metadataRevision}}
+      }
+  auth: none
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const data = res.getBody()?.data;
+        if (data?.metadata_revision !== undefined) {
+          bru.setVar("metadataRevision", String(data.metadata_revision));
+          if (bru.getEnvName()) bru.setEnvVar("metadataRevision", String(data.metadata_revision));
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.data.location
+      operator: eq
+      value: Trilha norte
+
+docs:
+  content: |-
+    Atualiza a localização e as coordenadas GPS de uma observação (`PATCH /v1/records/:id/location`).
+
+    Usa `expected_revision` com o valor salvo em `metadataRevision` e atualiza a variável com a nova revisão retornada.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

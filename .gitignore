@@ -3,3 +3,5 @@ dist
 .env
 db.sqlite
 src/routes.gen.ts
+/.local/
+

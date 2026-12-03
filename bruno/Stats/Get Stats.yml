@@ -1,0 +1,35 @@
+info:
+  name: Get Stats
+  type: http
+  seq: 1
+
+http:
+  method: GET
+  url: "{{baseUrl}}/v1/stats"
+  auth: none
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "200"
+    - expression: res.body.data.records
+      operator: isNumber
+    - expression: res.body.data.pending
+      operator: isNumber
+    - expression: res.body.data.failed
+      operator: isNumber
+    - expression: res.body.data.categories
+      operator: isNumber
+
+docs:
+  content: |-
+    Consulta as estatísticas consolidadas do acervo (`GET /v1/stats`).
+
+    Retorna HTTP 200 com `{ message, data: { records, pending, failed, categories } }`.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

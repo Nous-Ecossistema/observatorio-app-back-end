@@ -2,6 +2,12 @@ name: development
 variables:
   - name: baseUrl
     value: http://localhost:3333
-  - name: authToken
-    value: eyJhbGciOiJIUzI1NiJ9.eyJlbWFpbCI6ImFkbWluQGxvY2FsLnRlc3QiLCJzdWIiOiIyIiwianRpIjoiYmE5ODM3ZjEtOTBjMC00MjYyLWIzMGYtYWE0OGY1NWUyOWNlIiwiaWF0IjoxNzg4ODg3MTAxLCJleHAiOjE3ODg4ODgwMDF9._JqvftZdYQpswF0t8JEAgvhwSwCPb4ld0h1WRgat5AA
-    description: Preenchido automaticamente pelo script pós-resposta de Login/Register/Login Admin (nunca commitar token aqui)
+  - name: recordId
+    value: "1"
+    description: ID numérico da observação (atualizado automaticamente por Records/Create Record)
+  - name: metadataRevision
+    value: "1"
+    description: Revisão atual dos metadados (atualizada automaticamente por Create Record e Update Location)
+  - name: nextCursor
+    value: ""
+    description: Cursor da próxima página retornado por Records/List Records

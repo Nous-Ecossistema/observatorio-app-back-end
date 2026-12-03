@@ -2,6 +2,18 @@ opencollection: 1.0.0
 
 info:
   name: observatorio-app-back-end
+
+request:
+  variables:
+    - name: baseUrl
+      value: http://localhost:3333
+    - name: recordId
+      value: "1"
+    - name: metadataRevision
+      value: "1"
+    - name: nextCursor
+      value: ""
+
 bundled: false
 extensions:
   bruno:

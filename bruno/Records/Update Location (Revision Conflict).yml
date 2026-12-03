@@ -1,0 +1,38 @@
+info:
+  name: Update Location (Revision Conflict)
+  type: http
+  seq: 5
+
+http:
+  method: PATCH
+  url: "{{baseUrl}}/v1/records/{{recordId}}/location"
+  body:
+    type: json
+    data: |-
+      {
+        "location": "Revisão desatualizada",
+        "latitude": -15.801,
+        "longitude": -47.892,
+        "accuracy": 4.5,
+        "expected_revision": 9999
+      }
+  auth: none
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "409"
+    - expression: res.body.code
+      operator: eq
+      value: REVISION_CONFLICT
+
+docs:
+  content: |-
+    Valida o controle de concorrência otimista enviando uma `expected_revision` que não corresponde à revisão atual. A resposta esperada é HTTP 409 com código `REVISION_CONFLICT`.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

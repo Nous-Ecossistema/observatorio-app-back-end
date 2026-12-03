@@ -1,0 +1,54 @@
+info:
+  name: Create Record
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/records"
+  body:
+    type: multipart-form
+    data:
+      - name: metadata
+        type: text
+        value: '{"title":"Ipê amarelo","description":"Flor encontrada na trilha principal","category":"flora","date":"2026-12-01T15:00:00.000Z","location":"Trilha principal","latitude":-15.793889,"longitude":-47.882778,"accuracy":3.0}'
+      - name: file
+        type: file
+        value:
+          - ./files/sample.jpg
+  auth: none
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const data = res.getBody()?.data;
+        if (data?.id !== undefined) {
+          bru.setVar("recordId", String(data.id));
+          if (bru.getEnvName()) bru.setEnvVar("recordId", String(data.id));
+        }
+        if (data?.metadata_revision !== undefined) {
+          bru.setVar("metadataRevision", String(data.metadata_revision));
+          if (bru.getEnvName()) bru.setEnvVar("metadataRevision", String(data.metadata_revision));
+        }
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "202"
+    - expression: res.body.data.id
+      operator: isNumber
+    - expression: res.body.data.status
+      operator: eq
+      value: queued
+
+docs:
+  content: |-
+    Cadastra uma nova observação e envia a fotografia JPEG (`POST /v1/records`).
+
+    O script pós-resposta grava `recordId` e `metadataRevision` no ambiente `development` para reutilizar nas próximas requisições.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5

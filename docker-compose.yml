@@ -1,0 +1,93 @@
+# Infraestrutura de desenvolvimento do observatorio-app-back-end.
+#
+# Sobe o PostgreSQL 16 (gerenciado por migrations/synchronize do TypeORM),
+# um MinIO (storage S3-compatível) e um container de init que cria o bucket
+# privado.
+#
+# Tudo leva o prefixo `observatorio` (projeto, containers e volumes) para não
+# colidir com outros containers da máquina. As portas só escutam em
+# 127.0.0.1: nada fica exposto na rede.
+#
+# Imagens MinIO: o MinIO parou de publicar as imagens community (`minio/minio` e
+# `minio/mc` não existem mais para pull anônimo no Docker Hub, e o quay.io
+# exige autenticação). Usamos o fork community mantido pela Pigsty
+# (https://github.com/pgsty/minio), com tag de release fixada E digest
+# (`@sha256:` do índice multi-arch amd64/arm64, conferido no registry em
+# 2026-11-25): mesmo que a tag seja republicada, o pull só aceita esse
+# conteúdo. Para atualizar, troque tag e digest juntos.
+#
+# Credenciais: os defaults abaixo são SÓ de desenvolvimento e batem com os
+# defaults de `src/helpers/env.ts`. Em produção o app recusa esses valores.
+
+name: observatorio
+
+services:
+  postgres:
+    container_name: observatorio-postgres
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-cerrado}
+      POSTGRES_USER: ${POSTGRES_USER:-observatorio}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-observatorio-dev-secret}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - observatorio-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-observatorio} -d ${POSTGRES_DB:-cerrado}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  minio:
+    container_name: observatorio-minio
+    image: ${MINIO_IMAGE:-pgsty/minio:RELEASE.2026-08-04T00-00-00Z@sha256:b6bfe7239bfc83fb90d31612d9704d86039dd714f7904b3f1ad68f211e602372}
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-observatorio}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-observatorio-dev-secret}
+      # CORS da API S3: o navegador faz o PUT/GET direto no bucket. `*` só
+      # em dev, porque a origem do front ainda é desconhecida.
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MINIO_CORS_ALLOW_ORIGIN:-*}
+    ports:
+      - "127.0.0.1:${MINIO_API_PORT:-9100}:9000" # API S3 (porta do host configurável; 9000 costuma estar ocupada)
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9101}:9001" # console web
+    volumes:
+      - observatorio-minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  # Cria o bucket (idempotente) e garante que ele é privado. Roda uma vez e sai.
+  minio-init:
+    container_name: observatorio-minio-init
+    image: ${MC_IMAGE:-pgsty/mc:RELEASE.2026-11-12T00-00-00Z@sha256:b532278b7a3747dbab6fe45eebb40a653efa704e6758e24e9d9ec54fc96c1800}
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      INIT_USER: ${S3_ACCESS_KEY_ID:-observatorio}
+      INIT_PASS: ${S3_SECRET_ACCESS_KEY:-observatorio-dev-secret}
+      INIT_BUCKET: ${S3_BUCKET:-observatorio-uploads}
+    # `$$` escapa a interpolação do compose: as variáveis são lidas pelo sh
+    # do container. `set -e` faz qualquer falha encerrar com código != 0.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set local http://minio:9000 "$$INIT_USER" "$$INIT_PASS"
+        mc mb --ignore-existing "local/$$INIT_BUCKET"
+        mc anonymous set none "local/$$INIT_BUCKET"
+        echo "Bucket $$INIT_BUCKET pronto (privado)."
+    restart: "no"
+
+volumes:
+  observatorio-postgres-data:
+    name: observatorio-postgres-data
+  observatorio-minio-data:
+    name: observatorio-minio-data

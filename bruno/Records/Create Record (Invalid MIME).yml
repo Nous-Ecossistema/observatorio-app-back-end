@@ -1,0 +1,35 @@
+info:
+  name: Create Record (Invalid MIME)
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{baseUrl}}/v1/records"
+  body:
+    type: multipart-form
+    data:
+      - name: metadata
+        type: text
+        value: '{"title":"Teste MIME inválido","description":"Deve ser rejeitado por não ser JPEG","category":"flora","date":"2026-12-01T15:00:00.000Z"}'
+      - name: file
+        type: file
+        value:
+          - ./files/invalid.txt
+  auth: none
+
+runtime:
+  assertions:
+    - expression: res.status
+      operator: eq
+      value: "415"
+
+docs:
+  content: |-
+    Valida a rejeição de arquivos que não são `image/jpeg` (`POST /v1/records`). A resposta esperada é HTTP 415.
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
