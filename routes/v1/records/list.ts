@@ -1,12 +1,11 @@
 import { Method } from '@asterflow/router'
 import Observation from '@/database/entity/Observation.entity'
-import { ListQuery } from '@/middlewares/ListQuery'
+import { listRecordsQuerySchema } from '@/schemas/record'
 import { CursorCodec } from '@/utils/CursorCodec'
 
 export const listRecords = new Method()
-  .use(ListQuery)
-  .handler(async ({ query, response }) => {
-    const { q, category, limit, cursor } = query
+  .query(listRecordsQuerySchema)
+  .handler(async ({ query: { q, category, limit, cursor }, response }) => {
     const decodedCursor = cursor !== undefined ? CursorCodec.decode(cursor) : null
     if (cursor !== undefined && !decodedCursor) {
       return response.badRequest({
@@ -49,17 +48,18 @@ export const listRecords = new Method()
       message: 'Registros listados com sucesso',
       data: {
         items: pageRows.map((obs) => {
+          const { imageFile, observedAt, metadataRevision, deletedAt: _, ...record } = obs
           const ready = obs.status === 'ready'
           return {
-            ...obs,
+            ...record,
             category: obs.category?.code ?? '',
-            date: obs.observedAt.toISOString(),
-            image: obs.imageFile?.objectKey ?? '',
-            processed_image: ready && obs.imageFile?.processedKey ? `/v1/records/${obs.id}/media/processed` : null,
-            thumbnail: ready && obs.imageFile?.thumbnailKey ? `/v1/records/${obs.id}/media/thumbnail` : null,
-            metadata_revision: obs.metadataRevision,
-            width: obs.imageFile?.width ?? null,
-            height: obs.imageFile?.height ?? null,
+            date: observedAt.toISOString(),
+            image: imageFile?.objectKey ?? '',
+            processed_image: ready && imageFile?.processedKey ? `/v1/records/${obs.id}/media?variant=processed` : null,
+            thumbnail: ready && imageFile?.thumbnailKey ? `/v1/records/${obs.id}/media?variant=thumbnail` : null,
+            metadata_revision: metadataRevision,
+            width: imageFile?.width ?? null,
+            height: imageFile?.height ?? null,
           }
         }),
         next_cursor,

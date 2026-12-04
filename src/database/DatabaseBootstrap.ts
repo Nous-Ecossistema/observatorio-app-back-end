@@ -1,5 +1,5 @@
 import { Client } from 'pg'
-import { env } from '@/config/EnvConfig'
+import { env } from '@/config'
 
 const VALID_SCHEMA_REGEX = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 

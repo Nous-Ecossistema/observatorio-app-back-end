@@ -5,7 +5,11 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/v1/records/{{recordId}}/media/thumbnail"
+  url: "{{baseUrl}}/v1/records/{{recordId}}/media?variant=thumbnail"
+  params:
+    - name: variant
+      value: thumbnail
+      type: query
   auth: none
 
 runtime:
@@ -19,7 +23,7 @@ runtime:
 
 docs:
   content: |-
-    Recupera a miniatura da fotografia em JPEG (`GET /v1/records/:id/media/thumbnail`).
+    Recupera a miniatura da fotografia em JPEG (`GET /v1/records/:id/media?variant=thumbnail`).
 
     Enquanto a imagem ainda estiver em processamento, a API responde HTTP 409 (`MEDIA_NOT_READY`).
 

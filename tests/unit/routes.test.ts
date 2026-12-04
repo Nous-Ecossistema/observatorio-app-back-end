@@ -11,27 +11,18 @@ const EXPECTED_ROUTES: ReadonlyArray<{ method: string; path: string; samplePathn
   { method: 'get', path: '/v1/records/:id', samplePathname: '/v1/records/42' },
   { method: 'delete', path: '/v1/records/:id', samplePathname: '/v1/records/42' },
   { method: 'patch', path: '/v1/records/:id/location', samplePathname: '/v1/records/42/location' },
-  {
-    method: 'get',
-    path: '/v1/records/:id/media/processed',
-    samplePathname: '/v1/records/42/media/processed',
-  },
-  {
-    method: 'get',
-    path: '/v1/records/:id/media/thumbnail',
-    samplePathname: '/v1/records/42/media/thumbnail',
-  },
+  { method: 'get', path: '/v1/records/:id/media', samplePathname: '/v1/records/42/media' },
 ]
 
 describe('AsterFlow 3.0 route registration', () => {
   test('populates globalThis.__ASTERFLOW_ROUTES__ via @asterflow/fs skipping non-default route helper files', () => {
-    // 6 manifested modules: stats/index, records/index (list+create), records/$id/index (get+delete),
-    // records/$id/location, records/$id/media/processed, records/$id/media/thumbnail
-    expect(routes).toHaveLength(6)
+    // 5 manifested modules: stats/index, records/index (list+create), records/$id/index (get+delete),
+    // records/$id/location, records/$id/media
+    expect(routes).toHaveLength(5)
     expect(globalThis.__ASTERFLOW_ROUTES__).toBe(routes)
   })
 
-  test('registers all 8 /v1/... endpoints via @asterflow/fs', () => {
+  test('registers all 7 /v1/... endpoints via @asterflow/fs', () => {
     const app = new AsterFlow({ driver: adapters.node }).use(fsRoutingPlugin)
     app.registerRoutes(routes)
 

@@ -1,5 +1,5 @@
 import { DataSource } from 'typeorm'
-import { env } from '@/config/EnvConfig'
+import { env } from '@/config'
 import Category from './entity/Category.entity'
 import ImageFile from './entity/ImageFile.entity'
 import Observation from './entity/Observation.entity'

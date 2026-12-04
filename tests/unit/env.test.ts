@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'bun:test'
 import { EnvDriver, Kfg } from 'kfg'
-import { envSchema } from '@/config/EnvConfig'
+import { envSchema } from '@/config'
 
 function loadEnv(lines: string[] = []) {
   const dir = mkdtempSync(join(tmpdir(), 'obs-kfg-'))
@@ -29,7 +29,7 @@ function loadEnv(lines: string[] = []) {
   }
 }
 
-describe('kfg EnvConfig', () => {
+describe('kfg config', () => {
   test('applies defaults when .env is empty', () => {
     const instance = loadEnv()
 

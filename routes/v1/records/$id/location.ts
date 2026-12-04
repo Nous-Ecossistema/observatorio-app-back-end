@@ -1,14 +1,14 @@
 import { Method } from '@asterflow/router'
 import type { QueryDeepPartialEntity } from 'typeorm'
 import Observation from '@/database/entity/Observation.entity'
-import { RecordId } from '@/middlewares/RecordId'
 import { updateLocationSchema } from '@/schemas/location'
+import { recordParamsSchema } from '@/schemas/record'
 
 export default new Method()
   .type(Method.PATCH)
-  .use(RecordId)
+  .params(recordParamsSchema)
   .schema(updateLocationSchema)
-  .handler(async ({ id, schema, response }) => {
+  .handler(async ({ params: { id }, schema, response }) => {
     const { location, latitude, longitude, accuracy, expected_revision } = schema
     const existing = await Observation.findOneBy({ id })
     if (!existing) {
@@ -21,7 +21,7 @@ export default new Method()
 
     const patch: QueryDeepPartialEntity<Observation> = {
       metadataRevision: expected_revision + 1,
-      version: existing.version + 1,
+      version: () => '"version" + 1',
     }
     if (location !== undefined) patch.location = location
     if (latitude !== undefined) patch.latitude = latitude
@@ -49,19 +49,20 @@ export default new Method()
       })
     }
 
+    const { imageFile, observedAt, metadataRevision, deletedAt: _, ...record } = obs
     const ready = obs.status === 'ready'
     return response.success({
       message: 'Localização atualizada com sucesso',
       data: {
-        ...obs,
+        ...record,
         category: obs.category?.code ?? '',
-        date: obs.observedAt.toISOString(),
-        image: obs.imageFile?.objectKey ?? '',
-        processed_image: ready && obs.imageFile?.processedKey ? `/v1/records/${obs.id}/media/processed` : null,
-        thumbnail: ready && obs.imageFile?.thumbnailKey ? `/v1/records/${obs.id}/media/thumbnail` : null,
-        metadata_revision: obs.metadataRevision,
-        width: obs.imageFile?.width ?? null,
-        height: obs.imageFile?.height ?? null,
+        date: observedAt.toISOString(),
+        image: imageFile?.objectKey ?? '',
+        processed_image: ready && imageFile?.processedKey ? `/v1/records/${obs.id}/media?variant=processed` : null,
+        thumbnail: ready && imageFile?.thumbnailKey ? `/v1/records/${obs.id}/media?variant=thumbnail` : null,
+        metadata_revision: metadataRevision,
+        width: imageFile?.width ?? null,
+        height: imageFile?.height ?? null,
       },
     })
   })

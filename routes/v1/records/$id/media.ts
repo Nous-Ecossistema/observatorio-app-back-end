@@ -1,20 +1,13 @@
-import type { AsterResponse } from '@asterflow/response'
+import { Method } from '@asterflow/router'
 import Observation from '@/database/entity/Observation.entity'
+import { mediaQuerySchema } from '@/schemas/media'
+import { recordParamsSchema } from '@/schemas/record'
 import { storageService } from '@/services/StorageService'
 
-type MediaVariant = 'processed' | 'thumbnail'
-
-const NOT_READY_MESSAGE: Record<MediaVariant, string> = {
-  processed: 'A imagem processada ainda não está disponível',
-  thumbnail: 'A miniatura da imagem ainda não está disponível',
-}
-
-export default class MediaRedirect {
-  static async send(
-    id: number,
-    variant: MediaVariant,
-    response: AsterResponse,
-  ): Promise<AsterResponse> {
+export default new Method()
+  .params(recordParamsSchema)
+  .query(mediaQuerySchema)
+  .handler(async ({ params: { id }, query: { variant }, response }) => {
     const observation = await Observation.findOne({
       where: { id },
       relations: { imageFile: true },
@@ -35,12 +28,15 @@ export default class MediaRedirect {
       return response.status(409).json({
         error: 'CONFLICT',
         code: 'MEDIA_NOT_READY',
-        message: NOT_READY_MESSAGE[variant],
+        message:
+          variant === 'processed'
+            ? 'A imagem processada ainda não está disponível'
+            : 'A miniatura da imagem ainda não está disponível',
       })
     }
 
     try {
-      const { url, cacheControl } = await storageService.downloadUrl(key, observation.imageFile.bucket)
+      const { url, cacheControl } = await storageService.sign(key, observation.imageFile.bucket)
       return response
         .status(302)
         .setHeader('Location', url)
@@ -53,5 +49,4 @@ export default class MediaRedirect {
         message: 'Serviço de armazenamento indisponível',
       })
     }
-  }
-}
+  })

@@ -1,10 +1,9 @@
 import { Column, Entity, ManyToOne, OneToOne } from 'typeorm'
 import type { Relation } from 'typeorm'
+import type { ObservationStatus } from '@/types/observation'
 import Base from './Base.entity'
 import Category from './Category.entity'
 import ImageFile from './ImageFile.entity'
-
-export type ObservationStatus = 'queued' | 'processing' | 'ready' | 'failed'
 
 @Entity({ name: 'observacao' })
 export default class Observation extends Base {

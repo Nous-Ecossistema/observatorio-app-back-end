@@ -1,19 +1,19 @@
 import { Method } from '@asterflow/router'
 import '@asterflow/multipart'
-import { env } from '@/config/EnvConfig'
+import { env } from '@/config'
 import { AppDataSource } from '@/database/datasource'
 import Category from '@/database/entity/Category.entity'
 import ImageFile from '@/database/entity/ImageFile.entity'
 import Observation from '@/database/entity/Observation.entity'
 import { createRecordMultipartSchema } from '@/schemas/record'
-import { imageProcessor } from '@/services/ImageProcessor'
+import ImageProcessor, { imageProcessor } from '@/services/ImageProcessor'
 import { storageService } from '@/services/StorageService'
 
 export const createRecord = new Method()
   .type(Method.POST)
   .multipart({
     file: {
-      mimeTypes: ['image/jpeg'],
+      mimeTypes: [...ImageProcessor.MIMES],
       maxSize: env.UPLOAD_MAX_BYTES,
       required: true,
     },
@@ -38,11 +38,12 @@ export const createRecord = new Method()
         message: 'O arquivo de imagem não pode estar vazio',
       })
     }
-    if (!imageProcessor.isJpeg(fileBuffer)) {
+    const imageInfo = await imageProcessor.inspect(fileBuffer)
+    if (!imageInfo) {
       return response.status(415).json({
         error: 'UNSUPPORTED_MEDIA_TYPE',
         code: 'INVALID_MIME_TYPE',
-        message: 'Apenas imagens JPEG válidas são aceitas',
+        message: 'Formato de imagem não suportado (aceitos: JPEG, PNG, WebP, AVIF, GIF, HEIF, TIFF)',
       })
     }
 
@@ -59,6 +60,8 @@ export const createRecord = new Method()
       .slice(0, 80)
       .trim()
 
+    let uploadedKey: string | null = null
+    let storageFailed = false
     let saved: Observation
     try {
       saved = await AppDataSource.transaction(async (manager) => {
@@ -78,8 +81,14 @@ export const createRecord = new Method()
         })
         await manager.save(obs)
 
-        const { originalKey } = storageService.objectKeys(obs.id)
-        await storageService.putJpeg(originalKey, fileBuffer, env.S3_BUCKET)
+        const originalKey = storageService.key(obs.id, 'original', imageInfo.ext)
+        try {
+          await storageService.upload(originalKey, fileBuffer, imageInfo.mime, env.S3_BUCKET)
+          uploadedKey = originalKey
+        } catch (err) {
+          storageFailed = true
+          throw err
+        }
 
         const image = ImageFile.create({
           observation: obs,
@@ -87,38 +96,50 @@ export const createRecord = new Method()
           objectKey: originalKey,
           processedKey: null,
           thumbnailKey: null,
-          mimeType: 'image/jpeg',
+          mimeType: imageInfo.mime,
           sizeBytes: fileBuffer.length,
-          width: null,
-          height: null,
+          width: imageInfo.width,
+          height: imageInfo.height,
         })
         await manager.save(image)
 
         obs.imageFile = image
         return obs
       })
-    } catch {
-      return response.serviceUnavailable({
-        error: 'SERVICE_UNAVAILABLE',
-        code: 'STORAGE_UNAVAILABLE',
-        message: 'Serviço de armazenamento indisponível',
+    } catch (err) {
+      if (uploadedKey) {
+        await storageService.remove([uploadedKey], env.S3_BUCKET).catch(() => {})
+      }
+      if (storageFailed) {
+        return response.serviceUnavailable({
+          error: 'SERVICE_UNAVAILABLE',
+          code: 'STORAGE_UNAVAILABLE',
+          message: 'Serviço de armazenamento indisponível',
+        })
+      }
+      console.error('[createRecord] Failed to persist observation:', err)
+      return response.status(500).json({
+        error: 'INTERNAL_SERVER_ERROR',
+        code: 'DATABASE_ERROR',
+        message: 'Erro ao salvar a observação',
       })
     }
 
-    imageProcessor.schedule(saved.id, fileBuffer)
+    imageProcessor.enqueue(saved.id, fileBuffer)
 
+    const { imageFile, observedAt, metadataRevision, deletedAt: _, ...record } = saved
     return response.status(202).json({
       message: 'Observação registrada e enfileirada para processamento',
       data: {
-        ...saved,
+        ...record,
         category: saved.category?.code ?? '',
-        date: saved.observedAt.toISOString(),
-        image: saved.imageFile?.objectKey ?? '',
+        date: observedAt.toISOString(),
+        image: imageFile?.objectKey ?? '',
         processed_image: null,
         thumbnail: null,
-        metadata_revision: saved.metadataRevision,
-        width: null,
-        height: null,
+        metadata_revision: metadataRevision,
+        width: imageFile?.width ?? null,
+        height: imageFile?.height ?? null,
       },
     })
   })

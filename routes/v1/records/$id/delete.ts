@@ -1,11 +1,11 @@
 import { Method } from '@asterflow/router'
 import Observation from '@/database/entity/Observation.entity'
-import { RecordId } from '@/middlewares/RecordId'
+import { recordParamsSchema } from '@/schemas/record'
 
 export const deleteRecord = new Method()
   .type(Method.DELETE)
-  .use(RecordId)
-  .handler(async ({ id, response }) => {
+  .params(recordParamsSchema)
+  .handler(async ({ params: { id }, response }) => {
     const observation = await Observation.findOneBy({ id })
     if (!observation) {
       return response.notFound({

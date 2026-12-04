@@ -1,12 +1,6 @@
 import { Method } from '@asterflow/router'
 import Observation from '@/database/entity/Observation.entity'
-
-interface StatsRow {
-  records: string
-  pending: string
-  failed: string
-  categories: string
-}
+import type { StatsRow } from '@/types/observation'
 
 export default new Method().handler(async ({ response }) => {
   const row = await Observation.createQueryBuilder('obs')

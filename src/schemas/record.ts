@@ -7,6 +7,11 @@ const stripBlank = (value: unknown): unknown =>
 export const recordIdSchema = z.coerce.number().int().positive()
 export type RecordIdDTO = z.infer<typeof recordIdSchema>
 
+export const recordParamsSchema = z.object({
+  id: recordIdSchema,
+})
+export type RecordParamsDTO = z.infer<typeof recordParamsSchema>
+
 export const createRecordMetadataSchema = z
   .object({
     title: z.string().trim().max(80).optional(),

@@ -36,7 +36,6 @@ export const envSchema = {
 export const config = new Kfg(new EnvDriver(), envSchema)
 config.load()
 
-export type Env = typeof config.config
-export const env: Env = config.config
+export const env = config.config
 export const isProd = env.NODE_ENV === 'production'
 export const isTest = env.NODE_ENV === 'test'

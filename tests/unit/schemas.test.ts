@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { updateLocationSchema } from '@/schemas/location'
+import { mediaQuerySchema } from '@/schemas/media'
 import { createRecordMetadataSchema, listRecordsQuerySchema } from '@/schemas/record'
 
 describe('createRecordMetadataSchema', () => {
@@ -197,5 +198,19 @@ describe('listRecordsQuerySchema', () => {
     expect(listRecordsQuerySchema.safeParse({ limit: '0' }).success).toBe(false)
     expect(listRecordsQuerySchema.safeParse({ limit: '101' }).success).toBe(false)
     expect(listRecordsQuerySchema.safeParse({ limit: '10.5' }).success).toBe(false)
+  })
+})
+
+describe('mediaQuerySchema', () => {
+  test('defaults variant to processed when omitted or empty and accepts thumbnail', () => {
+    expect(mediaQuerySchema.parse({})).toEqual({ variant: 'processed' })
+    expect(mediaQuerySchema.parse({ variant: '' })).toEqual({ variant: 'processed' })
+    expect(mediaQuerySchema.parse({ variant: 'processed' })).toEqual({ variant: 'processed' })
+    expect(mediaQuerySchema.parse({ variant: 'thumbnail' })).toEqual({ variant: 'thumbnail' })
+  })
+
+  test('rejects unknown variants', () => {
+    expect(mediaQuerySchema.safeParse({ variant: 'original' }).success).toBe(false)
+    expect(mediaQuerySchema.safeParse({ variant: 'invalid' }).success).toBe(false)
   })
 })

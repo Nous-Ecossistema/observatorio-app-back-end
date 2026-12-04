@@ -1,84 +1,125 @@
 import sharp from 'sharp'
-import { env } from '@/config/EnvConfig'
+import { env } from '@/config'
 import { AppDataSource } from '@/database/datasource'
 import ImageFile from '@/database/entity/ImageFile.entity'
 import Observation from '@/database/entity/Observation.entity'
-import { StorageService, storageService } from '@/services/StorageService'
+import StorageService, { storageService } from '@/services/StorageService'
+import type { ImageFormat, ImageInfo, ImageVariant, ProcessedImage } from '@/types/image'
 
-export interface ProcessedJpegVariants {
-  processed: Buffer
-  thumbnail: Buffer
-  width: number
-  height: number
-}
+const FORMATS = new Map<string, { format: ImageFormat; mime: string; ext: string }>([
+  ['jpeg', { format: 'jpeg', mime: 'image/jpeg', ext: 'jpg' }],
+  ['png', { format: 'png', mime: 'image/png', ext: 'png' }],
+  ['webp', { format: 'webp', mime: 'image/webp', ext: 'webp' }],
+  ['avif', { format: 'avif', mime: 'image/avif', ext: 'avif' }],
+  ['gif', { format: 'gif', mime: 'image/gif', ext: 'gif' }],
+  ['heif', { format: 'heif', mime: 'image/heif', ext: 'heif' }],
+  ['tiff', { format: 'tiff', mime: 'image/tiff', ext: 'tiff' }],
+])
 
-export class ImageProcessor {
+export default class ImageProcessor {
+  static readonly MIMES: readonly string[] = [
+    'image/jpeg',
+    'image/png',
+    'image/webp',
+    'image/avif',
+    'image/gif',
+    'image/heic',
+    'image/heif',
+    'image/tiff',
+  ]
+
   constructor(private readonly storage: StorageService) {}
 
-  isJpeg(buffer: Buffer): boolean {
-    return buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff
+  async inspect(input: Buffer): Promise<ImageInfo | null> {
+    if (input.length === 0) return null
+
+    try {
+      const meta = await sharp(input).metadata()
+      if (!meta.format || !meta.width || !meta.height) return null
+
+      const resolved =
+        meta.format === 'heif' && meta.compression === 'av1' ? 'avif' : meta.format
+      const entry = FORMATS.get(resolved)
+      if (!entry) return null
+
+      return { ...entry, width: meta.width, height: meta.height }
+    } catch {
+      return null
+    }
   }
 
-  async processVariants(input: Buffer): Promise<ProcessedJpegVariants> {
-    if (!this.isJpeg(input)) {
-      throw new Error('Invalid JPEG buffer: missing JPEG magic bytes')
+  async optimize(input: Buffer): Promise<ImageVariant> {
+    const { data, info } = await sharp(input)
+      .rotate()
+      .flatten({ background: '#ffffff' })
+      .resize({
+        width: env.PROCESSED_MAX_SIDE,
+        height: env.PROCESSED_MAX_SIDE,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: env.PROCESSED_QUALITY, mozjpeg: true })
+      .toBuffer({ resolveWithObject: true })
+
+    return { buffer: data, width: info.width, height: info.height, mime: 'image/jpeg' }
+  }
+
+  async thumbnail(input: Buffer): Promise<ImageVariant> {
+    const { data, info } = await sharp(input)
+      .rotate()
+      .flatten({ background: '#ffffff' })
+      .resize({
+        width: env.THUMBNAIL_WIDTH,
+        withoutEnlargement: true,
+      })
+      .jpeg({ quality: env.THUMBNAIL_QUALITY, mozjpeg: true })
+      .toBuffer({ resolveWithObject: true })
+
+    return { buffer: data, width: info.width, height: info.height, mime: 'image/jpeg' }
+  }
+
+  async transform(input: Buffer): Promise<ProcessedImage> {
+    const info = await this.inspect(input)
+    if (!info) {
+      throw new Error('Unsupported or invalid image buffer')
     }
 
-    const [processedResult, thumbnail] = await Promise.all([
-      sharp(input)
-        .rotate()
-        .resize({
-          width: env.PROCESSED_MAX_SIDE,
-          height: env.PROCESSED_MAX_SIDE,
-          fit: 'inside',
-          withoutEnlargement: true,
-        })
-        .jpeg({ quality: env.PROCESSED_QUALITY })
-        .toBuffer({ resolveWithObject: true }),
-      sharp(input)
-        .rotate()
-        .resize({
-          width: env.THUMBNAIL_WIDTH,
-          withoutEnlargement: true,
-        })
-        .jpeg({ quality: env.THUMBNAIL_QUALITY })
-        .toBuffer(),
+    const [processed, thumb] = await Promise.all([
+      this.optimize(input),
+      this.thumbnail(input),
     ])
 
     return {
-      processed: processedResult.data,
-      thumbnail,
-      width: processedResult.info.width,
-      height: processedResult.info.height,
+      processed: processed.buffer,
+      thumbnail: thumb.buffer,
+      width: processed.width,
+      height: processed.height,
     }
   }
 
-  async processObservation(observationId: number, originalBuffer: Buffer): Promise<void> {
+  async process(id: number, input: Buffer): Promise<void> {
     try {
-      await Observation.update(
-        { id: observationId },
-        { status: 'processing', error: null },
-      )
+      await Observation.update({ id }, { status: 'processing', error: null })
 
-      const variants = await this.processVariants(originalBuffer)
-      const existingImage = await ImageFile.findOne({
-        where: { observation: { id: observationId } },
+      const variants = await this.transform(input)
+      const existing = await ImageFile.findOne({
+        where: { observation: { id } },
         select: { id: true, bucket: true },
       })
 
-      const bucket = existingImage?.bucket ?? env.S3_BUCKET
-      const processedKey = this.storage.versionedKey(observationId, 'processed', variants.processed)
-      const thumbnailKey = this.storage.versionedKey(observationId, 'thumbnail', variants.thumbnail)
+      const bucket = existing?.bucket ?? env.S3_BUCKET
+      const processedKey = this.storage.hashed(id, 'processed', variants.processed)
+      const thumbnailKey = this.storage.hashed(id, 'thumbnail', variants.thumbnail)
 
       await Promise.all([
-        this.storage.putJpeg(processedKey, variants.processed, bucket),
-        this.storage.putJpeg(thumbnailKey, variants.thumbnail, bucket),
+        this.storage.upload(processedKey, variants.processed, 'image/jpeg', bucket),
+        this.storage.upload(thumbnailKey, variants.thumbnail, 'image/jpeg', bucket),
       ])
 
       await AppDataSource.transaction(async (manager) => {
         await manager.update(
           ImageFile,
-          { observation: { id: observationId } },
+          { observation: { id } },
           {
             processedKey,
             thumbnailKey,
@@ -87,40 +128,30 @@ export class ImageProcessor {
           },
         )
 
-        const observation = await manager.findOneBy(Observation, { id: observationId })
         await manager.update(
           Observation,
-          { id: observationId },
+          { id },
           {
             status: 'ready',
             error: null,
-            version: (observation?.version ?? 1) + 1,
+            version: () => '"version" + 1',
           },
         )
       })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
       try {
-        await Observation.update(
-          { id: observationId },
-          { status: 'failed', error: message },
-        )
+        await Observation.update({ id }, { status: 'failed', error: message })
       } catch (updateErr) {
-        console.error(
-          `[ImageProcessor] Failed to persist error state for observation ${observationId}:`,
-          updateErr,
-        )
+        console.error(`[ImageProcessor] Failed to persist error state for observation ${id}:`, updateErr)
       }
     }
   }
 
-  schedule(observationId: number, originalBuffer: Buffer): void {
+  enqueue(id: number, input: Buffer): void {
     setImmediate(() => {
-      void this.processObservation(observationId, originalBuffer).catch((err) => {
-        console.error(
-          `[ImageProcessor] Unhandled error scheduling observation ${observationId}:`,
-          err,
-        )
+      void this.process(id, input).catch((err) => {
+        console.error(`[ImageProcessor] Unhandled error processing observation ${id}:`, err)
       })
     })
   }

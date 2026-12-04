@@ -1,9 +1,5 @@
 import { cursorPayloadSchema } from '@/schemas/cursor'
-
-export interface CursorPayload {
-  createdAt: Date
-  id: number
-}
+import type { CursorPayload } from '@/types/cursor'
 
 const BASE64URL_REGEX = /^[A-Za-z0-9_-]+$/
 

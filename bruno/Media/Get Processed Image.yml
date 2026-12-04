@@ -5,7 +5,11 @@ info:
 
 http:
   method: GET
-  url: "{{baseUrl}}/v1/records/{{recordId}}/media/processed"
+  url: "{{baseUrl}}/v1/records/{{recordId}}/media?variant=processed"
+  params:
+    - name: variant
+      value: processed
+      type: query
   auth: none
 
 runtime:
@@ -19,7 +23,7 @@ runtime:
 
 docs:
   content: |-
-    Recupera a fotografia processada em JPEG (`GET /v1/records/:id/media/processed`).
+    Recupera a fotografia processada em JPEG (`GET /v1/records/:id/media?variant=processed`).
 
     Enquanto a imagem ainda estiver em processamento, a API responde HTTP 409 (`MEDIA_NOT_READY`).
 
